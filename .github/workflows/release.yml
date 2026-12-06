@@ -1,0 +1,66 @@
+name: Release Quiz Lens
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run unit tests
+        working-directory: quiz-lens
+        run: npm test
+
+      - name: Package release zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="quiz-lens-${TAG}.zip"
+          STAGE="$(mktemp -d)"
+          cp -r quiz-lens "$STAGE/quiz-lens"
+          if [ -f quiz-lens-demo.html ]; then
+            cp quiz-lens-demo.html "$STAGE/"
+          fi
+          (cd "$STAGE" && zip -r "$GITHUB_WORKSPACE/$ZIP_NAME" .)
+          ls -lh "$ZIP_NAME"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="quiz-lens-${TAG}.zip"
+          ASSETS=("$ZIP_NAME")
+          if [ -f outputs/quiz-lens-ios/quiz-lens-ios.user.js ]; then
+            ASSETS+=("outputs/quiz-lens-ios/quiz-lens-ios.user.js")
+          fi
+          cat <<'EOF' > release-notes.md
+          ## Cài đặt trên Chrome / Edge
+          1. Tải file `__ZIP_NAME__` trong mục **Assets** bên dưới và giải nén.
+          2. Mở `chrome://extensions` (hoặc `edge://extensions`), bật **Developer mode** (Chế độ dành cho nhà phát triển).
+          3. Bấm **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục `quiz-lens` vừa giải nén.
+
+          ## Bản iPhone / iOS (Userscript)
+          - Tải file `quiz-lens-ios.user.js` bên dưới và cài theo hướng dẫn trong `outputs/quiz-lens-ios/HUONG-DAN-IPHONE.md`.
+          EOF
+          sed -i "s|__ZIP_NAME__|${ZIP_NAME}|g" release-notes.md
+          gh release create "$TAG" "${ASSETS[@]}" \
+            --title "Quiz Lens ${TAG}" \
+            --notes-file release-notes.md \
+            --latest

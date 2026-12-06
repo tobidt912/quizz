@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thiết lập · Quiz Lens</title>
+  <link rel="stylesheet" href="options.css">
+  <script src="options.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="brand"><span class="brand-mark" aria-hidden="true">Q</span><span>Quiz Lens<small>Gợi ý ngay trên trang · bản 3.3.4</small></span></header>
+    <div class="page-head"><p class="eyebrow">THIẾT LẬP AI</p><h1>Chọn nhà cung cấp Web.</h1><p>Chọn dịch vụ web, model và tùy chọn dự phòng để gửi ảnh vùng chụp.</p></div>
+    <div class="layout">
+      <section class="card" aria-labelledby="form-title">
+        <h2 id="form-title">Nhà cung cấp & câu trả lời</h2>
+        <form id="settings-form">
+          <fieldset id="settings-fields" disabled>
+            <legend class="visually-hidden">Thiết lập Quiz Lens</legend>
+            <div class="field-grid">
+              <div class="field"><label for="active-provider">Nhà cung cấp chính</label><select id="active-provider" name="activeProvider"><option value="gemini-web">Gemini Web</option><option value="claude-web">Claude Web</option></select></div>
+              <div class="field"><label for="fallback-provider">Dự phòng</label><select id="fallback-provider" name="fallbackProvider"><option value="none">Không dùng</option><option value="gemini-web">Gemini Web</option><option value="claude-web">Claude Web</option></select></div>
+            </div>
+            <p id="provider-help" class="help provider-help">Dùng phiên Gemini Web; chọn tài khoản /u/0–/u/9.</p>
+            <div class="field-grid">
+              <div class="field"><label for="model-id">Model</label><select id="model-id" name="modelId"><option value="auto">Tự động / mặc định</option></select><p id="model-status" class="help" role="status" aria-live="polite">Model sẽ tải khi bạn yêu cầu.</p></div>
+              <div id="gemini-account-field" class="field"><label for="account-index">Tài khoản Gemini</label><input id="account-index" name="accountIndex" type="number" min="0" max="9" step="1" value="0" required aria-describedby="account-help"><p id="account-help" class="help">Chỉ số 0–9; tài khoản đầu tiên là 0.</p></div>
+            </div>
+            <div class="field-grid">
+              <div class="field"><label for="answer-mode">Cách trả lời</label><select id="answer-mode" name="answerMode"><option value="short">Đáp án + giải thích ngắn</option><option value="answer-only">Chỉ đáp án</option></select></div>
+            </div>
+            <div class="field toggle-field"><div><label for="enabled">Bật Quiz Lens</label><p id="enabled-help" class="help">Tắt để dừng quét, chụp và gửi câu hỏi; các thiết lập được giữ nguyên.</p></div><input id="enabled" name="enabled" type="checkbox" aria-describedby="enabled-help"></div>
+            <div class="field toggle-field"><div><label for="focus-guard">Giữ ổn định tiêu điểm (Mọi trang web)</label><p id="focus-guard-help" class="help">Khi bật, áp dụng toàn cục trên trang và các iframe. Có thể tắt riêng cho từng trang bên dưới.</p></div><input id="focus-guard" name="focusGuard" type="checkbox" aria-describedby="focus-guard-help"></div>
+            <div class="field domains-field"><label for="allowed-domains">Trang được phép dùng</label><textarea id="allowed-domains" name="allowedDomains" rows="4" spellcheck="false" placeholder="example.com&#10;*.example.edu" aria-describedby="domains-help domains-error"></textarea><p id="domains-help" class="help">Mỗi dòng một tên miền hoặc *.example.com, tối đa 100 tên miền. Để trống để cho phép mọi trang được tiện ích hỗ trợ. Không nhập https://, đường dẫn hoặc cổng.</p><p id="domains-error" class="field-error" hidden></p></div>
+            <div class="field domains-field"><label for="focus-exceptions">Trang ngoại lệ (tắt tính năng)</label><textarea id="focus-exceptions" name="focusExceptions" rows="3" spellcheck="false" placeholder="example.com&#10;*.example.edu" aria-describedby="focus-exceptions-help focus-exceptions-error"></textarea><p id="focus-exceptions-help" class="help">Mỗi dòng một tên miền hoặc *.example.com, tối đa 100 tên miền. Trên các trang này, bảng vẫn dùng được nhưng không giữ ổn định tiêu điểm.</p><p id="focus-exceptions-error" class="field-error" hidden></p></div>
+            <div class="form-actions"><button id="save" class="primary" type="submit">Lưu thiết lập</button><button id="reload-models" class="secondary" type="button">Tải lại model</button><button id="check" class="secondary" type="button">Kiểm tra kết nối ngầm</button></div>
+          </fieldset>
+          <p id="status" role="status" aria-live="polite" hidden></p>
+          <p class="help action-note">Kiểm tra dùng cả thay đổi chưa lưu. Bấm “Lưu thiết lập” để áp dụng cho những lần hỏi sau.</p>
+        </form>
+      </section>
+      <aside class="guide" aria-labelledby="guide-title">
+        <h2 id="guide-title">Chụp câu hỏi trên trang</h2>
+        <ol><li><strong>Chọn dịch vụ và model</strong><span>Chọn Gemini Web hoặc Claude Web, model và tùy chọn dự phòng. Gemini Web dùng tài khoản /u/0–/u/9.</span></li><li><strong>Tải model hoặc kiểm tra</strong><span>Danh sách model được đọc khi bạn bấm tải lại. Kiểm tra ngầm gửi câu hỏi thử nhận OK.</span></li><li><strong>Đọc, chụp và xem gợi ý</strong><span>Dùng <kbd>Alt + H</kbd> để ẩn/hiện, <kbd>Alt + A</kbd> để quét câu đang hiển thị, <kbd>Alt + S</kbd> để chọn vùng ảnh và <kbd>Alt + Q</kbd> để giải đoạn bôi đen.</span></li></ol>
+      </aside>
+    </div>
+    <footer>Ảnh vùng chụp được gửi tới nhà cung cấp bạn chọn để nhận gợi ý. Hãy đối chiếu gợi ý với nội dung câu hỏi.</footer>
+  </main>
+</body>
+</html>

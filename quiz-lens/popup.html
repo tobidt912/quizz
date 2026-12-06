@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quiz Lens</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <main id="popup-view">
+    <header class="brand"><span class="brand-mark" aria-hidden="true">Q</span><span>Quiz Lens<small>Gợi ý ngay trên trang · bản 3.3.4</small></span></header>
+    <h1>Chụp câu hỏi.<br>Xem gợi ý ngay.</h1>
+    <form id="quick-settings" aria-label="Thiết lập nhanh">
+      <fieldset id="quick-controls" disabled>
+        <legend class="visually-hidden">Thiết lập nhanh</legend>
+        <div class="quick-provider-grid"><div><label for="quick-provider">Nhà cung cấp</label><select id="quick-provider"><option value="gemini-web">Gemini Web</option><option value="claude-web">Claude Web</option></select></div><div><label for="quick-model">Model đã chọn</label><select id="quick-model"><option value="auto">Tự động / mặc định</option></select></div></div>
+        <button id="reload-models" class="text-button" type="button">Tải lại model</button>
+        <div class="toggle-row"><label for="enabled">Bật Quiz Lens</label><input id="enabled" type="checkbox" role="switch"></div>
+        <div class="toggle-row"><label for="focus-guard">Giữ ổn định tiêu điểm (Mọi trang web)</label><input id="focus-guard" type="checkbox" role="switch" aria-describedby="focus-help"></div>
+        <p id="focus-help" class="help">Khi bật, áp dụng toàn cục trên trang và các iframe, trừ trang ngoại lệ.</p>
+        <div class="connection"><div><p id="connection-state" role="status" aria-live="polite">Chưa kiểm tra kết nối</p><p id="account-state" class="help">Đang đọc tài khoản Gemini…</p></div><button id="check-connection" class="text-button" type="button">Kiểm tra ngầm</button></div>
+        <p id="provider-capability" class="help gemini-help">Gửi ảnh vùng đã chọn bằng phiên Gemini Web; kiểm tra ngầm gửi câu hỏi thử thật.</p>
+        <div class="opacity-label"><label for="opacity">Độ đậm bảng nổi</label><output id="opacity-value" for="opacity">90%</output></div>
+        <input id="opacity" type="range" min="20" max="100" step="1" value="90" aria-valuetext="90 phần trăm">
+      </fieldset>
+    </form>
+    <dl class="shortcuts" aria-label="Phím tắt">
+      <div><dt>Ẩn / hiện bảng nhỏ</dt><dd><kbd id="shortcut-toggle">Alt + H</kbd></dd></div>
+      <div><dt>Quét câu đang hiển thị</dt><dd><kbd id="shortcut-ask">Alt + A</kbd></dd></div>
+      <div><dt>Chụp vùng câu hỏi</dt><dd><kbd id="shortcut-capture">Alt + S</kbd></dd></div>
+      <div><dt>Giải đoạn bôi đen</dt><dd><kbd id="shortcut-selection">Alt + Q</kbd></dd></div>
+    </dl>
+    <div class="actions"><button id="start-capture" class="primary" type="button" disabled>Chụp vùng</button><button id="open-options" class="secondary" type="button">Thiết lập</button></div>
+    <button id="open-panel" class="text-button" type="button" disabled>Mở bảng nhỏ</button>
+    <p id="shortcut-status" class="help" role="status">Bấm Chụp vùng tại đây để cấp quyền chụp cho tab hiện tại.</p>
+    <p id="status" role="status" aria-live="polite" hidden></p>
+  </main>
+  <section id="options-view" aria-label="Thiết lập Quiz Lens" hidden>
+    <header class="options-header"><button id="close-options" class="secondary" type="button">← Quay lại</button><span>Thiết lập Quiz Lens</span></header>
+    <iframe id="options-frame" title="Thiết lập Quiz Lens"></iframe>
+  </section>
+</body>
+</html>

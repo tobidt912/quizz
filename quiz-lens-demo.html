@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Câu hỏi mẫu · Quiz Lens</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f4ed; color: #23382e; font: 16px/1.6 system-ui, sans-serif; }
+    main { max-width: 760px; margin: 64px auto; padding: 0 22px; }
+    .brand { font-weight: 750; color: #087d63; margin: 0 0 36px; }
+    h1 { font-size: clamp(30px, 6vw, 45px); line-height: 1.15; letter-spacing: -.035em; margin: 0 0 18px; }
+    .intro { color: #607266; max-width: 600px; }
+    .question-card { padding: 28px; background: white; border: 1px solid #d7e0d4; border-radius: 14px; margin: 28px 0 20px; }
+    .number { color: #087d63; font-weight: 750; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+    .question-text { font-size: 23px; line-height: 1.4; margin: 14px 0 22px; font-weight: 650; }
+    .options { display: grid; gap: 10px; }
+    .option { padding: 13px 16px; border: 1px solid #d8e3da; border-radius: 8px; }
+    button { background: #087d63; color: white; font: inherit; cursor: pointer; border: none; border-radius: 8px; padding: 10px 16px; }
+    button:focus-visible { outline: 3px solid #60b996; outline-offset: 3px; }
+    #answer { padding: 16px; border-left: 3px solid #087d63; background: #e6f1e8; }
+    footer { color: #607266; font-size: 13px; margin-top: 30px; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="brand">Quiz Lens / Phòng thử</p>
+    <h1>Thử gợi ý AI với câu hỏi mẫu.</h1>
+    <p class="intro">Trong Popup, chọn tài khoản Gemini Web và kiểm tra kết nối. Nhấn Alt+S rồi kéo trọn một hoặc nhiều câu cùng các lựa chọn (tối đa 10 câu mỗi ảnh); dùng Alt+H để ẩn/hiện bảng nhỏ. Khi bảng báo đang giải ảnh đã chụp, bạn có thể cuộn trang. Nếu mở tệp trực tiếp, hãy bật “Cho phép truy cập vào URL của tệp” trong phần chi tiết tiện ích.</p>
+    <section class="question-card" aria-labelledby="question">
+      <p class="number">Câu hỏi 01 · Toán học</p>
+      <h2 id="question" class="question-text">Một hình chữ nhật có chiều dài 8 cm và chiều rộng 5 cm. Chu vi hình chữ nhật bằng bao nhiêu?</h2>
+      <div class="options">
+        <div class="option">A. 13 cm</div>
+        <div class="option">B. 26 cm</div>
+        <div class="option">C. 40 cm</div>
+        <div class="option">D. 80 cm</div>
+      </div>
+    </section>
+    <section class="question-card" aria-labelledby="question-2">
+      <p class="number">Câu hỏi 02 · Toán học</p>
+      <h2 id="question-2" class="question-text">Hai cộng hai bằng mấy?</h2>
+      <div class="options" style="grid-template-columns:1fr 1fr">
+        <div class="option">A. 3</div>
+        <div class="option">B. 4</div>
+        <div class="option">C. 5</div>
+        <div class="option">D. 6</div>
+      </div>
+    </section>
+    <button id="reveal" type="button" aria-controls="answer" aria-expanded="false">Đối chiếu đáp án mẫu</button>
+    <p id="answer" hidden role="status">Câu 1: B. 26 cm. Chu vi = (8 + 5) × 2 = 26 cm. Câu 2: B. 4.</p>
+    <footer>Trang mẫu tự tạo. Tiện ích chỉ gửi ảnh vùng bạn chọn; hãy đối chiếu gợi ý AI với đáp án mẫu và kiểm tra nhãn model cạnh kết quả.</footer>
+  </main>
+  <script>
+    document.getElementById("reveal").addEventListener("click", (event) => {
+      const answer = document.getElementById("answer");
+      answer.hidden = !answer.hidden;
+      event.currentTarget.setAttribute("aria-expanded", String(!answer.hidden));
+      event.currentTarget.textContent = answer.hidden ? "Đối chiếu đáp án mẫu" : "Ẩn đáp án mẫu";
+    });
+  </script>
+</body>
+</html>
+
+
+

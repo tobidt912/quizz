@@ -1,0 +1,10 @@
+work/
+outputs/*
+!outputs/quiz-lens-ios/
+*.zip
+*.log
+node_modules/
+.env
+.env.*
+.DS_Store
+Thumbs.db

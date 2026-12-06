@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Quiz Lens",
+  "version": "3.3.4",
+  "description": "Đọc câu hỏi, giải đoạn bôi đen hoặc chụp vùng bằng tài khoản Gemini Web và Claude Web; bảng nổi nhỏ với nhãn số câu.",
+  "minimum_chrome_version": "119",
+  "permissions": ["activeTab", "storage", "scripting", "declarativeNetRequest", "webNavigation", "webRequest"],
+  "host_permissions": ["https://gemini.google.com/*", "https://content-push.googleapis.com/*", "https://claude.ai/*"],
+  "background": {"service_worker": "service-worker.js", "type": "module"},
+  "action": {"default_popup": "popup.html", "default_title": "Quiz Lens"},
+  "options_ui": {"page": "options.html", "open_in_tab": false},
+  "content_scripts": [
+    {"matches": ["<all_urls>"], "js": ["focus-guard.js"], "all_frames": true, "world": "MAIN", "run_at": "document_start"},
+    {"matches": ["<all_urls>"], "js": ["content.js"], "all_frames": true, "world": "ISOLATED", "run_at": "document_idle"},
+    {"matches": ["https://gemini.google.com/*"], "js": ["gemini-model-sync.js"], "world": "ISOLATED", "run_at": "document_idle"}
+  ],
+  "commands": {
+    "toggle-panel": {"suggested_key": {"default": "Alt+H"}, "description": "Ẩn hoặc hiện bảng nổi"},
+    "ask-question": {"suggested_key": {"default": "Alt+A"}, "description": "Quét và giải câu hỏi trên trang"},
+    "capture-question": {"suggested_key": {"default": "Alt+S"}, "description": "Kéo chụp vùng câu hỏi"},
+    "solve-selection": {"suggested_key": {"default": "Alt+Q"}, "description": "Giải đoạn văn bản đang bôi đen"}
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'self' https://gemini.google.com https://content-push.googleapis.com https://claude.ai; frame-src 'self'; base-uri 'none'"
+  }
+}

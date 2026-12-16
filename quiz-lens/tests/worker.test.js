@@ -62,6 +62,25 @@ test('reader injection is fixed, isolated, authorized and returns a serializable
   assert.equal((await router({type:'READ_QUESTION',mode:'auto'},content)).ok,false);
 });
 
+test('Wayground snapshot rejects other domains and distinguishes an empty lobby from loss of access', async () => {
+  data.quizLensSettings = { enabled: true };
+  const sender = { ...content, url: 'https://wayground.com/join', tab: { ...content.tab, url: 'https://wayground.com/join' } };
+  const message = { type: 'READ_QUESTION', mode: 'wayground' };
+  let injected = 0;
+  const browser = { ...chrome, scripting: { async executeScript(input) {
+    injected++;
+    assert.deepEqual(input.args, [{ mode: 'wayground' }]);
+    return [{ frameId: 0, result: { text: '' } }];
+  } } };
+  const router = worker.createRouter({ chromeApi: browser });
+  assert.equal((await router(message, content)).ok, false);
+  assert.equal(injected, 0);
+  assert.deepEqual(await router(message, sender), { ok: true, question: null });
+  assert.equal(injected, 1);
+  const withoutPermission = worker.createRouter({ chromeApi: { ...browser, scripting: { async executeScript() { throw new Error('Missing activeTab'); } } } });
+  assert.match((await withoutPermission(message, sender)).error, /biểu tượng tiện ích/);
+});
+
 test('local PDF reader failure directs the user to capture the visible question',async()=>{
   data.quizLensSettings={enabled:true};
   const pdfSender={...content,url:'file:///D:/Downloads/TutuongHCM.pdf',tab:{...content.tab,url:'file:///D:/Downloads/TutuongHCM.pdf'}};
@@ -124,6 +143,25 @@ test('solve progress is routed only to the originating tab and request',async()=
   assert.equal(sent.length,1);
   assert.equal(sent[0].tabId,7);
   assert.deepEqual(sent[0].message,{type:'QUIZ_LENS_PROGRESS',requestId:'req-1',stage:'receiving',bytesReceived:2048});
+});
+
+test('quick Wayground text requests use answer-only and route previews to the requesting document', async () => {
+  data.quizLensSettings = { enabled: true, answerMode: 'short' };
+  const calls = [];
+  const sent = [];
+  const browser = { ...chrome, tabs: { ...chrome.tabs, sendMessage: async (tabId, message, target) => { sent.push({ tabId, message, target }); } } };
+  const router = worker.createRouter({ chromeApi: browser, solve: async (input, deps) => {
+    calls.push({ mode: input.settings.answerMode, preview: deps.previewAnswer });
+    deps.onProgress({ stage: 'answer-preview', answer: 'B. 4' });
+    return { result: { answer: 'B. 4' } };
+  } });
+  const sender = { ...content, documentId: 'wayground-fixture', url: 'https://wayground.com/join/game' };
+  assert.equal((await router({ ...request, quick: true }, sender)).ok, true);
+  assert.deepEqual(calls[0], { mode: 'answer-only', preview: true });
+  assert.deepEqual(sent, [{ tabId: 7, message: { type: 'QUIZ_LENS_PROGRESS', requestId: 'req-1', stage: 'answer-preview', answer: 'B. 4' }, target: { documentId: 'wayground-fixture' } }]);
+  await router({ ...request, quick: true }, content);
+  assert.equal(calls[1].mode, 'short');
+  assert.equal(sent.length, 1);
 });
 
 test('cancelled request cannot deliver a late answer',async()=>{

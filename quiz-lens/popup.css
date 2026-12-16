@@ -28,7 +28,8 @@ input[type="range"] { display: block; width: 100%; height: 18px; margin: 5px 0 0
 .shortcuts div { display: flex; flex-direction: column; gap: 2px; }
 dt { color: var(--muted); font-size: 10px; }
 dd { margin: 0; }
-kbd { color: #325746; font: 11px system-ui, sans-serif; white-space: nowrap; font-weight: 650; }
+kbd, .key-chip { color: #325746; font: 11px system-ui, sans-serif; white-space: nowrap; font-weight: 650; }
+.page-shortcuts { margin-top: 8px; padding-top: 10px; }
 .actions { display: grid; grid-template-columns: 1fr auto; gap: 9px; }
 button { min-height: 38px; padding: 8px 12px; border: 1px solid transparent; border-radius: 9px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 650; transition: background .15s ease; }
 button:focus-visible, input:focus-visible, iframe:focus-visible { outline: 3px solid #90c9b5; outline-offset: 3px; }
@@ -39,6 +40,16 @@ button:disabled, input:disabled { cursor: not-allowed; opacity: .6; }
 .secondary:hover:enabled { background: #eeefe7; }
 .text-button { min-height: 32px; flex-shrink: 0; padding: 5px; color: var(--accent); background: transparent; font-size: 10px; text-decoration: underline; text-underline-offset: 3px; }
 .text-button:hover:enabled { background: #eef3ea; }
+.quick-links { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.history-pane { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.history-pane input[type="search"] { width: 100%; min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fffefa; color: var(--ink); font: inherit; font-size: 12px; }
+.history-actions { display: flex; gap: 6px; }
+.history-actions button { min-height: 30px; padding: 5px 8px; font-size: 11px; flex: 1; }
+.history-items { display: flex; flex-direction: column; gap: 8px; max-height: 390px; overflow: auto; }
+.history-card { padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fffefa; }
+.history-card-head { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 700; color: var(--accent); margin-bottom: 3px; }
+.history-card-q { margin: 0 0 4px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.history-card-a { margin: 0; font-size: 12px; font-weight: 650; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 #status { margin: 10px 0 0; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 #status[data-kind="error"] { color: #a23e29; }
 body[data-view="options"] { width: 760px; height: 600px; max-width: 800px; overflow: hidden; }

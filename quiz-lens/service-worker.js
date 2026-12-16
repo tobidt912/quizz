@@ -1,10 +1,77 @@
 import { solveWithAI, checkProviderConnection, listModelsForProvider } from './ai.js';
+import { warmGeminiSession } from './providers/gemini-core.js';
 import { readSettings, saveSettings, normalizeSettings, isAllowedUrl } from './settings.js';
 import { captureQuestionImage, normalizeRegion } from './capture-question.js';
 import { readPageQuestion } from './question-reader.js';
 import { normalizeQuestionNumber } from './question-number.js';
+import { detectPlatform, isWaygroundUrl, isQuickPlatformUrl } from './platforms.js';
+import { matchAnswerToOptions } from './option-matcher.js';
+import { readHistory, recordHistoryEntry, clearHistory, formatHistoryExport } from './history.js';
+import { applyPageAnswer } from './page-actions.js';
 
 const fail = error => ({ok:false,error});
+
+function sanitizeRect(rect) {
+  if (!rect || typeof rect !== 'object') return null;
+  const { left, top, width, height } = rect;
+  if (![left, top, width, height].every(n => typeof n === 'number' && Number.isFinite(n))) return null;
+  if (width < 2 || height < 2 || width > 25000 || height > 25000 || left < -5000 || top < -5000 || left > 100000 || top > 100000) return null;
+  return { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) };
+}
+
+function sanitizeOptions(list) {
+  if (!Array.isArray(list)) return [];
+  const valid = [];
+  for (let i = 0; i < Math.min(list.length, 8); i += 1) {
+    const item = list[i];
+    if (!item || typeof item !== 'object') continue;
+    const index = Number.isInteger(item.index) && item.index >= 0 && item.index < 8 ? item.index : i;
+    const label = typeof item.label === 'string' && /^[A-H]$/u.test(item.label.trim().toUpperCase())
+      ? item.label.trim().toUpperCase()
+      : String.fromCharCode(65 + index);
+    const text = typeof item.text === 'string' ? item.text.trim().slice(0, 600) : '';
+    const rect = sanitizeRect(item.rect);
+    const clickRect = sanitizeRect(item.clickRect);
+    const inputType = ['radio', 'checkbox', 'button'].includes(item.inputType) ? item.inputType : 'button';
+    valid.push({ index, label, text, rect, ...(clickRect ? { clickRect } : {}), inputType, selected: item.selected === true });
+  }
+  return valid;
+}
+
+function sanitizeQuestionType(value) {
+  return ['single', 'multi', 'open'].includes(value) ? value : 'single';
+}
+
+function matchBatchAnswers(answers, batchQuestions) {
+  if (!Array.isArray(batchQuestions) || !batchQuestions.length || !Array.isArray(answers) || !answers.length) return [];
+  const matches = [];
+  for (let i = 0; i < batchQuestions.length; i += 1) {
+    const q = batchQuestions[i];
+    if (!q || typeof q !== 'object') continue;
+    const qLabel = typeof q.questionLabel === 'string' ? q.questionLabel.trim() : `Câu ${i + 1}`;
+    const qNum = normalizeQuestionNumber(q.questionNumber);
+    const found = answers.find(item =>
+      (qNum && normalizeQuestionNumber(item?.questionNumber) === qNum) ||
+      (typeof item?.questionLabel === 'string' && item.questionLabel.trim().toLowerCase() === qLabel.toLowerCase())
+    ) || (answers.length === batchQuestions.length ? answers[i] : null);
+    if (!found) continue;
+    const options = sanitizeOptions(q.options);
+    const questionType = sanitizeQuestionType(q.questionType);
+    const inputRect = sanitizeRect(q.inputRect);
+    const matched = matchAnswerToOptions(found, options, questionType);
+    matches.push({
+      questionLabel: qLabel,
+      questionNumber: qNum,
+      answer: typeof found.answer === 'string' ? found.answer : '',
+      matchedIndices: matched.matchedIndices,
+      matchedOptions: matched.matchedOptions,
+      isMulti: matched.isMulti,
+      openAnswer: matched.openAnswer,
+      inputRect
+    });
+  }
+  return matches;
+}
 const GEMINI_SYNC_TTL=24*60*60*1000;
 const geminiSyncKey=accountIndex=>`quizLensGeminiModelSync:${accountIndex}`;
 const geminiCatalogKey=accountIndex=>`quizLensGeminiModelCatalog:${accountIndex}`;
@@ -184,7 +251,8 @@ export function createRouter({chromeApi = chrome, solve = solveWithAI, check = c
     return withShortcuts({...response,settings:{...response.settings,passiveGeminiModel}});
   }
   async function readQuestionSnapshot(message,sender) {
-    if(!['auto','selection'].includes(message.mode)) return fail('Cách đọc câu hỏi không hợp lệ.');
+    if(!['auto','selection','wayground','platform','batch'].includes(message.mode)) return fail('Cách đọc câu hỏi không hợp lệ.');
+    if (message.mode === 'wayground' && !isWaygroundUrl(sender.url)) return fail('Tự giải chỉ dùng trên Wayground.');
     const point=message.point;
     if(point!==undefined&&(!point||![point.x,point.y].every(value=>Number.isFinite(value)&&value>=0&&value<=100000))) return fail('Vị trí đọc câu hỏi không hợp lệ.');
     await authorize(sender);
@@ -195,17 +263,98 @@ export function createRouter({chromeApi = chrome, solve = solveWithAI, check = c
     } catch {return fail('Không đọc được trang này. Bấm biểu tượng tiện ích hoặc dùng phím tắt đã đăng ký để cấp quyền trang, rồi thử lại.');}
     await authorize(sender);
     const result=entries?.find(entry=>entry.frameId===sender.frameId&&(!sender.documentId||entry.documentId===sender.documentId))?.result;
+    if (message.mode === 'batch') {
+      const rawList = Array.isArray(result?.questions) ? result.questions : [];
+      const questions = rawList.slice(0, 10).map((item, idx) => {
+        if (!item || typeof item.text !== 'string' || !item.text.trim()) return null;
+        return {
+          text: item.text.slice(0, 4000),
+          questionNumber: normalizeQuestionNumber(item.questionNumber),
+          questionLabel: typeof item.questionLabel === 'string' && item.questionLabel.trim() ? item.questionLabel.trim().slice(0, 80) : `Câu ${idx + 1}`,
+          ...(typeof item.signature === 'string' && item.signature.length <= 200 ? { signature: item.signature } : {}),
+          options: sanitizeOptions(item.options),
+          questionType: sanitizeQuestionType(item.questionType),
+          inputRect: sanitizeRect(item.inputRect),
+          cardRect: sanitizeRect(item.cardRect),
+          needsImage: item.needsImage === true,
+          truncated: item.truncated === true
+        };
+      }).filter(Boolean);
+      if (!questions.length || typeof result?.combinedText !== 'string' || !result.combinedText.trim()) {
+        return fail('Không tìm thấy danh sách câu hỏi đang hiển thị trên trang này.');
+      }
+      return {
+        ok: true,
+        platform: typeof result.platform === 'string' ? result.platform : detectPlatform(sender.url).id,
+        combinedText: result.combinedText.slice(0, 12000),
+        questions,
+        needsImage: result.needsImage === true,
+        truncated: result.truncated === true
+      };
+    }
     if(!result||typeof result.text!=='string'||!result.text.trim()||result.text.length>12000) {
+      if (message.mode === 'wayground' || message.mode === 'platform') return { ok: true, question: null };
       if(/^file:/i.test(sender.url||'')&&/\.pdf(?:$|[?#])/i.test(sender.url||'')) return fail('Chrome không cho Quiz Lens đọc trực tiếp chữ trong PDF. Dùng Alt+S hoặc nút Chụp vùng để chọn câu hỏi trên trang PDF.');
       return fail('Chưa đọc được câu hỏi. Đưa chuột vào câu hỏi hoặc bôi đen nội dung rồi thử lại; dùng Alt+S cho ảnh/công thức.');
     }
+    const options = sanitizeOptions(result.options);
+    const inputRect = sanitizeRect(result.inputRect);
+    const cardRect = sanitizeRect(result.cardRect);
+    const questionType = typeof result.questionType === 'string' ? sanitizeQuestionType(result.questionType) : undefined;
+    const platform = typeof result.platform === 'string' && result.platform.length <= 40 ? result.platform : undefined;
     return {ok:true,question:{text:result.text,questionNumber:normalizeQuestionNumber(result.questionNumber),
       ...(typeof result.signature==='string'&&result.signature.length<=200?{signature:result.signature}:{}),
+      ...(platform?{platform}:{}),
+      ...(options.length?{options}:{}),
+      ...(questionType?{questionType}:{}),
+      ...(inputRect?{inputRect}:{}),
+      ...(cardRect?{cardRect}:{}),
       needsImage:result.needsImage===true,truncated:result.truncated===true,kind:message.mode}};
+  }
+  async function applyAnswerToPage(message, sender) {
+    const settings = await authorize(sender);
+    if (!settings.autoClick) return fail('Tính năng tự bấm đáp án đang tắt trong Thiết lập.');
+    const rects = Array.isArray(message.rects) ? message.rects.map(sanitizeRect).filter(Boolean).slice(0, 8) : [];
+    const openAnswer = typeof message.openAnswer === 'string' ? message.openAnswer.trim().slice(0, 5000) : '';
+    const inputRect = sanitizeRect(message.inputRect);
+    if (!rects.length && (!openAnswer || !inputRect)) return fail('Không có mục tiêu đáp án hợp lệ trên trang.');
+    const target = sender.documentId ? { tabId: sender.tab.id, documentIds: [sender.documentId] } : { tabId: sender.tab.id, frameIds: [sender.frameId] };
+    const safePoint = message.point && typeof message.point === 'object' &&
+      [message.point.x, message.point.y].every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100000)
+      ? { x: message.point.x, y: message.point.y }
+      : null;
+    if (typeof message.expectedSignature === 'string' && message.expectedSignature && ['auto', 'wayground', 'platform'].includes(message.mode)) {
+      let entries;
+      try {
+        entries = await chromeApi.scripting.executeScript({
+          target, world: 'ISOLATED', func: readPageQuestion,
+          args: [{ mode: message.mode, ...(safePoint ? { point: safePoint } : {}) }]
+        });
+      } catch {
+        return fail('Không xác minh được câu hỏi trước khi tự bấm.');
+      }
+      const live = entries?.find(entry => entry.frameId === sender.frameId && (!sender.documentId || entry.documentId === sender.documentId))?.result;
+      if (!live || live.signature !== message.expectedSignature) {
+        return { ok: false, stale: true, error: 'Câu hỏi đã thay đổi trước khi tự chọn.' };
+      }
+    }
+    let appliedEntries;
+    try {
+      appliedEntries = await chromeApi.scripting.executeScript({
+        target, world: 'ISOLATED', func: applyPageAnswer,
+        args: [{ rects, openAnswer, inputRect }]
+      });
+    } catch {
+      return fail('Không thể thao tác trực tiếp trên trang này.');
+    }
+    const applied = appliedEntries?.find(entry => entry.frameId === sender.frameId && (!sender.documentId || entry.documentId === sender.documentId))?.result;
+    if (!applied?.ok) return fail('Không tìm thấy ô đáp án khả dụng trên trang.');
+    return { ok: true, clicked: applied.clicked || 0, skippedSelected: applied.skippedSelected || 0, filled: applied.filled === true };
   }
   async function solveQuestion(message,sender) {
     if (typeof message.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(message.requestId) || typeof message.question!=='string' || !message.question.trim() || message.question.length>12000 || typeof message.includeImage!=='boolean') return fail('Câu hỏi hoặc mã yêu cầu không hợp lệ (tối đa 12.000 ký tự).');
     if(message.questionNumber!==undefined&&message.questionNumber!==null&&!normalizeQuestionNumber(message.questionNumber)) return fail('Số câu hỏi không hợp lệ.');
+    const startedAt = Date.now();
     abortTab(sender.tab.id);
     const controller=new AbortController();
     const job={controller,requestId:message.requestId};
@@ -226,29 +375,89 @@ export function createRouter({chromeApi = chrome, solve = solveWithAI, check = c
       }
       let imageDataUrl;
       if (message.includeImage) {
-        imageDataUrl=await capture({sourceTabId:sender.tab.id,windowId:sender.tab.windowId,region:message.region,viewport:message.viewport},chromeApi);
+        imageDataUrl=await capture({sourceTabId:sender.tab.id,windowId:sender.tab.windowId,region:message.region,viewport:message.viewport,fast:settings.fastMode!==false},chromeApi);
         const accepted=await release();
         if (!accepted?.ok || !current()) return fail('Vùng chụp hoặc câu hỏi đã thay đổi. Hãy chụp lại.');
       }
       if (!current()) return fail('Yêu cầu đã hủy hoặc được thay thế.');
       const currentSettings=await authorize(sender);
       if (!current()) return fail('Yêu cầu đã hủy hoặc được thay thế.');
-      const solveSettings=await applyPassiveGeminiModel(currentSettings,chromeApi);
+      const quick = message.quick === true && isQuickPlatformUrl(sender.url);
+      const fastAnswerOnly = quick || (currentSettings.fastMode === true && (message.includeImage === true || Array.isArray(message.batchQuestions)));
+      const solveSettings=await applyPassiveGeminiModel(fastAnswerOnly ? { ...currentSettings, answerMode: 'answer-only' } : currentSettings,chromeApi);
       if (!current()) return fail('Yêu cầu đã hủy hoặc được thay thế.');
       let lastProgressAt=0;
-      let lastProgressBytes=0;
       const onProgress=event=>{
-        if(!current()||!event||!['preparing','uploading','generating','receiving','retry-format'].includes(event.stage)) return;
+        if (!current() || !event) return;
+        if (event.stage === 'answer-preview') {
+          if (!quick || message.includeImage || typeof event.answer !== 'string' || !event.answer.trim() || event.answer.length > 500) return;
+          const target = sender.documentId ? { documentId: sender.documentId } : { frameId: 0 };
+          chromeApi.tabs.sendMessage(sender.tab.id, {
+            type: 'QUIZ_LENS_PROGRESS', requestId: message.requestId, stage: event.stage, answer: event.answer
+          }, target).catch(()=>{});
+          return;
+        }
+        if(!['preparing','uploading','generating','receiving','retry-format'].includes(event.stage)) return;
         const bytesReceived=Number.isSafeInteger(event.bytesReceived)?Math.max(0,Math.min(2000000,event.bytesReceived)):undefined;
         const now=Date.now();
         if(event.stage==='receiving'&&lastProgressAt>0&&now-lastProgressAt<700) return;
         lastProgressAt=now;
-        if(bytesReceived!==undefined) lastProgressBytes=bytesReceived;
         chromeApi.tabs.sendMessage(sender.tab.id,{type:'QUIZ_LENS_PROGRESS',requestId:message.requestId,stage:event.stage,...(bytesReceived===undefined?{}:{bytesReceived})},{frameId:0}).catch(()=>{});
       };
-      const result=await solve({question:message.question.trim(),questionNumber:normalizeQuestionNumber(message.questionNumber),imageDataUrl,settings:solveSettings,signal:controller.signal},{onProgress});
+      const result=await solve({question:message.question.trim(),questionNumber:normalizeQuestionNumber(message.questionNumber),imageDataUrl,settings:solveSettings,signal:controller.signal},{onProgress,previewAnswer:quick && !message.includeImage});
       if (!current()) return fail('Yêu cầu đã hủy hoặc được thay thế.');
-      return {ok:true,...result};
+      const sanitizedOptions = sanitizeOptions(message.options);
+      const questionType = sanitizeQuestionType(message.questionType);
+      const inputRect = sanitizeRect(message.inputRect);
+      const match = (sanitizedOptions.length || inputRect) && result?.result
+        ? { ...matchAnswerToOptions(result.result, sanitizedOptions, questionType), inputRect }
+        : null;
+      const batchMatches = Array.isArray(message.batchQuestions) && message.batchQuestions.length && result?.result
+        ? matchBatchAnswers(
+          Array.isArray(result.result.answers) && result.result.answers.length
+            ? result.result.answers
+            : [{ questionLabel: message.batchQuestions[0]?.questionLabel || 'Câu 1', ...result.result }],
+          message.batchQuestions
+        )
+        : null;
+      const platformId = detectPlatform(sender.url).id;
+      if (result?.result && !result.result.needsMoreContext) {
+        const provider = result.provider || solveSettings.activeProvider || 'gemini-web';
+        const providerLabel = result.providerLabel || (provider === 'claude-web' ? 'Claude Web' : 'Gemini Web');
+        const modelLabel = result.modelLabel || (result.modelId && result.modelId !== 'auto' ? result.modelId : 'Mặc định tài khoản');
+        const subAnswers = Array.isArray(result.result.answers) && result.result.answers.length > 1 ? result.result.answers : null;
+        if (subAnswers) {
+          for (const item of subAnswers) {
+            if (!item || item.needsMoreContext || !item.answer?.trim()) continue;
+            await recordHistoryEntry({
+              url: sender.url || '',
+              platform: platformId,
+              questionNumber: item.questionNumber || '',
+              questionLabel: item.questionLabel || '',
+              question: message.question.trim().slice(0, 400),
+              answer: item.answer,
+              explanation: item.explanation || '',
+              confidence: item.confidence || 'low',
+              provider, providerLabel, modelLabel
+            }, chromeApi);
+          }
+        } else if (typeof result.result.answer === 'string' && result.result.answer.trim()) {
+          const qNum = result.questionNumber || normalizeQuestionNumber(message.questionNumber) || '';
+          await recordHistoryEntry({
+            url: sender.url || '',
+            platform: platformId,
+            questionNumber: qNum,
+            questionLabel: qNum ? `Câu ${qNum}` : '',
+            question: message.includeImage ? '[Ảnh chụp vùng câu hỏi]' : message.question.trim().slice(0, 1000),
+            answer: result.result.answer,
+            explanation: result.result.explanation || '',
+            confidence: result.result.confidence || 'low',
+            provider, providerLabel, modelLabel
+          }, chromeApi);
+        }
+      }
+      const elapsedMs = Math.max(0, Date.now() - startedAt);
+      return {ok:true,...result,elapsedMs,...(match?{match}:{}),...(batchMatches?.length?{batchMatches}:{})};
     } catch(error) {
       const message=error instanceof Error?error.message:'Chưa kết nối được AI.';
       return fail(controller.signal.aborted ? 'Yêu cầu đã hủy hoặc hết thời gian chờ.' :
@@ -287,6 +496,42 @@ export function createRouter({chromeApi = chrome, solve = solveWithAI, check = c
           await authorize(sender);
           return await update({settings:{opacity:message.opacity}});
         }
+        if (message.type==='SET_DISCREET_MODE') {
+          await authorize(sender);
+          return await update({settings:{discreetMode:message.discreetMode}});
+        }
+        if (message.type==='SET_HIGHLIGHT_ANSWERS') {
+          await authorize(sender);
+          return await update({settings:{highlightAnswers:message.highlightAnswers}});
+        }
+        if (message.type==='SET_AUTO_CLICK') {
+          await authorize(sender);
+          return await update({settings:{autoClick:message.autoClick}});
+        }
+        if (message.type==='WARM_SESSION') {
+          const settings = await authorize(sender);
+          if ((settings.activeProvider || settings.provider || 'gemini-web') === 'gemini-web') {
+            const geminiCfg = settings.providerConfigs?.['gemini-web'] || { accountIndex: settings.accountIndex ?? 0 };
+            warmGeminiSession({ settings: { accountIndex: geminiCfg.accountIndex ?? settings.accountIndex ?? 0 } }).catch(() => {});
+          }
+          return { ok: true };
+        }
+        if (message.type==='APPLY_ANSWER') {
+          return await applyAnswerToPage(message, sender);
+        }
+        if (message.type==='GET_HISTORY') {
+          await authorize(sender);
+          return await readHistory(chromeApi, { query: message.query || '', limit: message.limit });
+        }
+        if (message.type==='CLEAR_HISTORY') {
+          await authorize(sender);
+          return await clearHistory(chromeApi);
+        }
+        if (message.type==='EXPORT_HISTORY') {
+          await authorize(sender);
+          const listed = await readHistory(chromeApi, { query: message.query || '' });
+          return { ok: true, ...formatHistoryExport(listed.items, message.format === 'json' ? 'json' : 'markdown') };
+        }
       }
       if (message.type==='SYNC_GEMINI_MODEL_LABEL'&&contentFrame(sender)&&sender.frameId===0) {
         const accountIndex=geminiPageAccount(sender.url);
@@ -319,6 +564,12 @@ export function createRouter({chromeApi = chrome, solve = solveWithAI, check = c
         return await withModelMetadata(await readSettings(chromeApi));
       }
       if (message.type==='SAVE_SETTINGS') return await withModelMetadata(await update(message));
+      if (message.type==='GET_HISTORY') return await readHistory(chromeApi, { query: message.query || '', limit: message.limit });
+      if (message.type==='CLEAR_HISTORY') return await clearHistory(chromeApi);
+      if (message.type==='EXPORT_HISTORY') {
+        const listed = await readHistory(chromeApi, { query: message.query || '' });
+        return { ok: true, ...formatHistoryExport(listed.items, message.format === 'json' ? 'json' : 'markdown') };
+      }
       if (message.type==='OPEN_PANEL') return await openPanel();
       if (message.type==='START_CAPTURE') return await openPanel('QUIZ_LENS_CAPTURE');
       if (message.type==='LIST_MODELS') {

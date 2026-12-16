@@ -185,6 +185,32 @@ test("Gemini reports response streaming progress without exposing partial answer
   assert.ok(progress.every(event=>!Object.hasOwn(event,"text")));
 });
 
+test("Gemini quick requests expose a complete structured answer before the stream closes", async () => {
+  let finish;
+  let deliverAnswer;
+  const body = new ReadableStream({ start(controller) {
+    const bytes = new TextEncoder().encode(webAnswer());
+    const split = Math.floor(bytes.length / 2);
+    controller.enqueue(bytes.slice(0, split));
+    deliverAnswer = () => controller.enqueue(bytes.slice(split));
+    finish = () => controller.close();
+  } });
+  const progress = [];
+  const net = network([reply(bootstrap()), reply(statusBody()), new Response(body, { status: 200 })]);
+  const pending = solve({ settings: { ...webSettings, answerMode: "answer-only" } },
+    { ...net, sessionStorage: storage(), previewAnswer: true, onProgress: event => progress.push(event) });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(progress.some(event => event.stage === "answer-preview"), false);
+    deliverAnswer();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(progress.filter(event => event.stage === "answer-preview"), [{ stage: "answer-preview", answer: "B" }]);
+  } finally {
+    finish();
+    await pending;
+  }
+});
+
 test("web session verifies authenticated RPC status, uses account path and browser cookies", async () => {
   const store = storage();
   const net = network([reply(bootstrap()), reply(statusBody()), reply(webAnswer())]);

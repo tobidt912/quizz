@@ -149,7 +149,7 @@ test('Options presents provider, fallback, model and Gemini account controls wit
   assert.match(ui.html, /id="model-id"/);
   assert.match(ui.html, /id="reload-models"/);
   assert.match(ui.html, /kiểm tra.*kết nối/i);
-  assert.match(ui.html, /bản 3\.3\.4/);
+  assert.match(ui.html, /bản 3\.4\.0/);
   assert.doesNotMatch(ui.html + ui.source, /api[-_]?key|hasApiKey|gemini-api|khóa API/i);
   assert.equal(ui.get('settings-fields').disabled, false);
   ui.get('account-index').value = '2';
@@ -160,15 +160,21 @@ test('Options presents provider, fallback, model and Gemini account controls wit
   ui.get('allowed-domains').value = 'Example.COM\n*.Example.edu\nexample.com';
   ui.get('focus-exceptions').value = 'Example.NET\n*.Example.gov\nexample.net';
   ui.get('focus-guard').checked = true;
+  ui.get('highlight-answers').checked = true;
+  ui.get('discreet-mode').checked = true;
+  ui.get('auto-click').checked = true;
+  ui.get('auto-click-min').value = '900';
+  ui.get('auto-click-max').value = '2400';
   await ui.get('settings-form').fire('submit');
   const message = ui.requests.at(-1);
   assert.deepEqual(message, { type: 'SAVE_SETTINGS', settings: {
-    enabled: true, activeProvider: 'claude-web', fallbackProvider: 'gemini-web', accountIndex: 2,
+    enabled: true, fastMode: true, activeProvider: 'claude-web', fallbackProvider: 'gemini-web', accountIndex: 2,
     providerConfigs: {
       'gemini-web': { accountIndex: 2, modelId: 'auto' },
       'claude-web': { modelId: 'claude-sonnet-4-5' }
     },
-    answerMode: 'answer-only', allowedDomains: ['example.com', '*.example.edu'], focusGuard: true, focusExceptions: ['example.net', '*.example.gov']
+    answerMode: 'answer-only', allowedDomains: ['example.com', '*.example.edu'], focusGuard: true, focusExceptions: ['example.net', '*.example.gov'],
+    highlightAnswers: true, discreetMode: true, autoClick: true, autoClickMinMs: 900, autoClickMaxMs: 2400
   } });
   assert.equal(ui.get('account-index').value, '2');
   assert.match(ui.get('status').textContent, /Đã lưu/);
@@ -188,12 +194,13 @@ test('Options reloads model labels for the selected provider and checks its unsa
   ui.get('fallback-provider').value = 'gemini-web';
   await ui.get('check').fire('click');
   assert.deepEqual(ui.requests.at(-1), { type: 'CHECK_CONNECTION', settings: {
-    enabled: true, activeProvider: 'claude-web', fallbackProvider: 'gemini-web',
+    enabled: true, fastMode: true, activeProvider: 'claude-web', fallbackProvider: 'gemini-web',
     providerConfigs: {
       'gemini-web': { accountIndex: 0, modelId: 'auto' },
       'claude-web': { modelId: 'claude-sonnet-4-5' }
     },
-    accountIndex: 0, answerMode: 'short', allowedDomains: [], focusGuard: false, focusExceptions: []
+    accountIndex: 0, answerMode: 'short', allowedDomains: [], focusGuard: false, focusExceptions: [],
+    highlightAnswers: true, discreetMode: false, autoClick: false, autoClickMinMs: 800, autoClickMaxMs: 2200
   } });
   assert.equal(ui.requests.some(request => request.type === 'SAVE_SETTINGS'), false);
 });
@@ -206,12 +213,13 @@ test('Connection test uses unsaved account, answer mode and domains without savi
   await ui.get('check').fire('click');
   const message = ui.requests.at(-1);
   assert.deepEqual(message, { type: 'CHECK_CONNECTION', settings: {
-    enabled: true, activeProvider: 'gemini-web', fallbackProvider: 'none', accountIndex: 9,
+    enabled: true, fastMode: true, activeProvider: 'gemini-web', fallbackProvider: 'none', accountIndex: 9,
     providerConfigs: {
       'gemini-web': { accountIndex: 9, modelId: 'auto' },
       'claude-web': { modelId: 'auto' }
     },
-    answerMode: 'answer-only', allowedDomains: ['example.com', '*.example.edu'], focusGuard: false, focusExceptions: []
+    answerMode: 'answer-only', allowedDomains: ['example.com', '*.example.edu'], focusGuard: false, focusExceptions: [],
+    highlightAnswers: true, discreetMode: false, autoClick: false, autoClickMinMs: 800, autoClickMaxMs: 2200
   } });
   assert.equal(ui.requests.some(request => request.type === 'SAVE_SETTINGS'), false);
   assert.equal(ui.get('account-index').value, '9');
@@ -286,7 +294,7 @@ test('Popup displays and quickly selects the saved provider and model', async ()
   assert.ok(ui.html.includes('id="quick-model"'));
   assert.match(ui.get('provider-capability').textContent, /kiểm tra ngầm gửi câu hỏi thử thật/i);
   assert.match(ui.html, /ảnh vùng đã chọn/i);
-  assert.match(ui.html, /bản 3\.3\.4/);
+  assert.match(ui.html, /bản 3\.4\.0/);
   assert.doesNotMatch(ui.html + ui.source, /api[-_]?key|hasApiKey|gemini-api|khóa API/i);
   assert.equal(ui.get('quick-provider').value, 'gemini-web');
   assert.equal(ui.get('quick-model').options[0].value, 'auto');
@@ -395,4 +403,40 @@ test('Failed initial settings load disables actions and preserves the error', as
     assert.equal(failed.get('status').dataset.kind, 'error');
     assert.equal(failed.get('status').hidden, false);
   }
+});
+
+test('Popup saves highlight, discreet and auto-click toggles and opens History drawer', async () => {
+  const ui = await uiFixture('popup', {
+    respond(message) {
+      if (message.type === 'GET_HISTORY') {
+        return { ok: true, total: 1, items: [{ questionLabel: 'Câu 1', host: 'wayground.com', question: '2 + 2?', answer: 'B. 4' }] };
+      }
+      if (message.type === 'EXPORT_HISTORY') {
+        return { ok: true, format: message.format, filename: 'quiz-lens-history.md', mimeType: 'text/markdown', content: '# Export' };
+      }
+      if (message.type === 'CLEAR_HISTORY') return { ok: true, items: [], total: 0 };
+    }
+  });
+  assert.equal(ui.get('fast-mode').checked, true);
+  ui.get('fast-mode').checked = false;
+  await ui.get('fast-mode').fire('change');
+  assert.deepEqual(ui.requests.at(-1), { type: 'SAVE_SETTINGS', settings: { fastMode: false } });
+  ui.get('discreet-mode').checked = true;
+  await ui.get('discreet-mode').fire('change');
+  assert.deepEqual(ui.requests.at(-1), { type: 'SAVE_SETTINGS', settings: { discreetMode: true } });
+  ui.get('auto-click').checked = true;
+  await ui.get('auto-click').fire('change');
+  assert.deepEqual(ui.requests.at(-1), { type: 'SAVE_SETTINGS', settings: { autoClick: true } });
+  await ui.get('open-history').fire('click');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ui.get('history-view').hidden, false);
+  assert.equal(ui.get('popup-view').hidden, true);
+  assert.match(ui.get('history-status').textContent, /1 \/ 1/);
+  await ui.get('history-export-md').fire('click');
+  assert.equal(ui.requests.at(-1).type, 'EXPORT_HISTORY');
+  await ui.get('history-clear').fire('click');
+  assert.ok(ui.requests.some(req => req.type === 'CLEAR_HISTORY'));
+  await ui.get('close-history').fire('click');
+  assert.equal(ui.get('history-view').hidden, true);
+  assert.equal(ui.get('popup-view').hidden, false);
 });

@@ -15,7 +15,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   }),
   provider: "gemini-web",
   accountIndex: 0,
-  answerMode: "short", focusGuard: false, focusExceptions: [], opacity: 90, allowedDomains: [], panelPosition: null
+  answerMode: "short", focusGuard: false, focusExceptions: [], opacity: 90, allowedDomains: [], panelPosition: null,
+  highlightAnswers: true, autoClick: false, autoClickMinMs: 800, autoClickMaxMs: 2200, discreetMode: false, fastMode: true
 });
 
 const PROVIDER_IDS = PROVIDERS.map(({ id }) => id);
@@ -53,7 +54,7 @@ export function normalizeDomains(input) {
 export function normalizeSettings(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Cài đặt không hợp lệ.");
   const result = { ...DEFAULT_SETTINGS, providerConfigs: defaultProviderConfigs(), allowedDomains: [], focusExceptions: [], panelPosition: null };
-  for (const name of ["enabled", "focusGuard"]) {
+  for (const name of ["enabled", "focusGuard", "highlightAnswers", "autoClick", "discreetMode", "fastMode"]) {
     if (input[name] !== undefined && typeof input[name] !== "boolean") throw new Error("Công tắc không hợp lệ.");
     if (input[name] !== undefined) result[name] = input[name];
   }
@@ -94,6 +95,17 @@ export function normalizeSettings(input = {}) {
   if (input.opacity !== undefined) {
     if (typeof input.opacity !== "number" || !Number.isFinite(input.opacity)) throw new Error("Độ mờ không hợp lệ.");
     result.opacity = Math.round(Math.max(20, Math.min(100, input.opacity)));
+  }
+  if (input.autoClickMinMs !== undefined) {
+    if (typeof input.autoClickMinMs !== "number" || !Number.isFinite(input.autoClickMinMs)) throw new Error("Độ trễ tối thiểu không hợp lệ.");
+    result.autoClickMinMs = Math.round(Math.max(0, Math.min(10000, input.autoClickMinMs)));
+  }
+  if (input.autoClickMaxMs !== undefined) {
+    if (typeof input.autoClickMaxMs !== "number" || !Number.isFinite(input.autoClickMaxMs)) throw new Error("Độ trễ tối đa không hợp lệ.");
+    result.autoClickMaxMs = Math.round(Math.max(0, Math.min(15000, input.autoClickMaxMs)));
+  }
+  if (result.autoClickMaxMs < result.autoClickMinMs) {
+    result.autoClickMaxMs = result.autoClickMinMs;
   }
   if (input.allowedDomains !== undefined) result.allowedDomains = normalizeDomains(input.allowedDomains);
   if (input.focusExceptions !== undefined) result.focusExceptions = normalizeDomains(input.focusExceptions);

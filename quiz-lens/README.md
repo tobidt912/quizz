@@ -1,6 +1,15 @@
-# Quiz Lens 3.3.4
+# Quiz Lens 3.4.0
 
 Chrome Extension Manifest V3 chỉ dùng **Gemini Web** và **Claude Web** bằng phiên đăng nhập sẵn trong cùng hồ sơ Chrome. Không có ô nhập API key và không tự mở tab/cửa sổ.
+
+## Tính năng mới bản 3.4.0
+
+- **Highlight đáp án trực tiếp không sửa DOM gốc**: phủ khung viền nổi (`✓ A/B/C/D`) qua Closed Shadow DOM theo đúng tọa độ từng phương án khớp (hỗ trợ chọn 1 đáp án, nhiều đáp án và quét nhiều câu trên trang). Tự xóa/đồng bộ lại tọa độ khi cuộn trang.
+- **Tự bấm / điền đáp án tùy chọn (opt-in)**: bật trong Popup hoặc Thiết lập, cấu hình khoảng trễ ngẫu nhiên (`autoClickMinMs`–`autoClickMaxMs`, mặc định `800–2200 ms`). Trước khi thao tác sẽ kiểm tra lại chữ ký câu hỏi đang hiển thị để tránh bấm nhầm khi câu đã đổi.
+- **Chế độ siêu kín (Discreet Mode)**: ẩn hoàn toàn bảng 240 px, chỉ hiển thị chấm trạng thái 12 px siêu mờ ở góc màn hình và chấm nhỏ trên phương án khớp; bấm nút `○` trên thanh tiêu đề hoặc công tắc trong Popup/Thiết lập để chuyển nhanh.
+- **Adapter đa nền tảng & Quét trang**: hỗ trợ tự theo dõi câu hỏi trên **Wayground/Quizizz**, **Kahoot**, **Quizlet**, **Blooket**, **Gimkit**, **Google Forms**, **Moodle/UTH (`courses.ut.edu.vn`)** và **Azota**; hỗ trợ nút **Quét trang** giải hàng loạt tới 10 câu cùng lúc trên các trang nhiều câu hỏi.
+- **Lịch sử phiên, Tìm kiếm & Xuất file**: tự lưu tối đa 100 mục đã giải trong `chrome.storage.session`, hỗ trợ tìm nhanh và xuất `.md` hoặc `.json` ngay trong HUD và Popup.
+- **Chế độ siêu nhanh (Fast Mode)**: bật sẵn mặc định — làm nóng phiên Gemini ngay khi mở bảng, nén ảnh nhẹ hơn (1024 px JPEG), dùng prompt rút gọn chỉ trả đáp án (bỏ giải thích dài), rút ngắn độ trễ cuộn/tự bấm (120–280 ms) và hiển thị thời gian xử lý (`· 1.6s`) trên HUD. Tắt trong Popup hoặc Thiết lập nếu muốn xem lời giải chi tiết.
 
 ## Sử dụng
 
@@ -14,6 +23,11 @@ Chrome Extension Manifest V3 chỉ dùng **Gemini Web** và **Claude Web** bằn
 | Alt+A | Đọc câu hỏi tại vị trí chuột/trên trang và giải |
 | Alt+S | Kéo chụp vùng câu hỏi; Esc hủy vùng chọn |
 | Alt+Q | Giải đoạn đang bôi đen |
+| Alt+W | Bật/tắt Tự giải liên tục trên trang hỗ trợ (Azota, Wayground, UTH, Forms…) |
+| Alt+X | Quét & giải cả trang (tối đa 10 câu) |
+| Alt+G | Bật/tắt Chế độ kín (ẩn bảng ngay lập tức, vẫn giữ Tự giải chạy ngầm) |
+| Alt+C | Bật/tắt Tự bấm / điền đáp án |
+| Alt+V | Bật/tắt Highlight đáp án trên trang |
 
 Bảng rộng tối đa 240 px, kéo và nhớ vị trí, thu gọn thành nút tròn. Có thanh độ mờ 20–100% và phần giải thích đóng/mở. Alt+H giữ đáp án nếu nội dung vẫn là câu cũ; nếu trang đổi câu khi bảng đang ẩn, Quiz Lens kiểm tra và xóa đáp án cũ lúc mở lại. Sau khi ảnh đã chụp xong, có thể cuộn trang trong lúc chờ AI.
 

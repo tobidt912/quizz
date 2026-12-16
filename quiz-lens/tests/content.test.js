@@ -124,7 +124,7 @@ function harness(overrides = {}) {
   window.getSelection = () => selection;
   const context = vm.createContext({
     document, window, innerWidth: 1200, innerHeight: 900,
-    location: { protocol: "https:", hostname: "quiz.example.com" },
+    location: { protocol: "https:", hostname: overrides.hostname || "quiz.example.com", href: overrides.href || "" },
     crypto: { randomUUID: () => "request-" + (requests.length + 1) },
     Date: class extends Date { static now() { return clock; } },
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
@@ -143,6 +143,7 @@ function harness(overrides = {}) {
         if (message.type === "GET_PUBLIC_SETTINGS") return { ok: true, settings: { ...initial },shortcuts:overrides.nativeShortcuts||{
           'toggle-panel':'Alt+H','capture-question':'Alt+S','ask-question':'Alt+A','solve-selection':'Alt+Q'
         } };
+        if(message.type==="READ_QUESTION" && message.mode==="wayground" && !question.text) return {ok:true,question:null};
         if(message.type==="READ_QUESTION") return {ok:true,question:{text:message.mode==="selection"?(selection?.toString()||""):question.text,
           signature:question.signature,questionNumber:question.questionNumber??null,needsImage:question.needsImage,truncated:question.truncated,kind:message.mode}};
         if (message.type === "SET_FOCUS_GUARD_STATE") {
@@ -182,6 +183,99 @@ function harness(overrides = {}) {
 }
 
 const success = { ok: true, result: { answer: "B. 4", explanation: "2 + 2 = 4.", confidence: "high", needsMoreContext: false }, provider: "gemini-web", model: null, modelVerified: false, modelSource: null };
+
+test("Wayground auto mode is opt-in, waits for a question, then solves each visible question once", async () => {
+  const h = harness({ hostname: "wayground.com" });
+  h.question.text = "";
+  await h.message("QUIZ_LENS_OPEN");
+  assert.equal(h.requests.length, 0);
+  const toggle = h.find("ql-wayground-auto");
+  assert.ok(toggle);
+  assert.equal(toggle.hidden, false);
+  h.fire(toggle, "click");
+  await flush();
+  assert.equal(h.requests.length, 0);
+  h.question.text = "Hai cộng hai bằng mấy?\nA. 3\nB. 4";
+  await h.runTimer(750);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].message.question, h.question.text);
+  assert.equal(h.requests[0].message.includeImage, false);
+  h.requests[0].resolve(success);
+  await flush();
+  await h.runTimer(750);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.find("ql-answer").textContent, "B. 4");
+});
+
+test("Wayground auto mode discards stale answers and stops when the panel is hidden", async () => {
+  const h = harness({ hostname: "play.wayground.com" });
+  await h.message("QUIZ_LENS_OPEN");
+  h.fire(h.find("ql-wayground-auto"), "click");
+  await flush();
+  assert.equal(h.requests.length, 1);
+  h.question.text = "What is 3 + 3?\nA. 6\nB. 5";
+  h.question.signature = "next";
+  h.requests[0].resolve(success);
+  await flush();
+  assert.equal(h.find("ql-answer").hidden, true);
+  await h.runTimer(750);
+  assert.equal(h.requests.length, 2);
+  h.advance();
+  await h.message("QUIZ_LENS_TOGGLE");
+  assert.ok(h.sent.some(message => message.type === "CANCEL_SOLVE" && message.requestId === h.requests[1].message.requestId));
+  h.requests[1].resolve(success);
+  await flush();
+  await h.runTimer(750);
+  assert.equal(h.requests.length, 2);
+  assert.equal(h.find("ql-answer").hidden, true);
+});
+
+test("Wayground auto mode is only available on Wayground and Quizizz domains", async () => {
+  const h = harness({ hostname: "wayground.com.example.com" });
+  await h.message("QUIZ_LENS_OPEN");
+  assert.equal(h.find("ql-wayground-auto"), undefined);
+});
+
+test("Wayground observes question changes and reuses an exact answer in the same session", async () => {
+  const h = harness({ hostname: "wayground.com" });
+  await h.message("QUIZ_LENS_OPEN");
+  h.fire(h.find("ql-wayground-auto"), "click");
+  await flush();
+  assert.equal(h.requests[0].message.quick, true);
+  h.requests[0].resolve(success);
+  await flush();
+  const first = { ...h.question };
+  const observer = h.observers.find(item => item.observing);
+  assert.ok(observer);
+  const changeQuestion = async (question) => {
+    Object.assign(h.question, question);
+    observer.callback([{ target: h.questionElement }]);
+    await h.runTimer(80);
+  };
+  await changeQuestion({ text: "Three plus three?\nA. 6\nB. 5", signature: "second" });
+  assert.equal(h.requests.length, 2);
+  h.requests[1].resolve({ ...success, result: { ...success.result, answer: "A. 6" } });
+  await flush();
+  await changeQuestion(first);
+  assert.equal(h.requests.length, 2);
+  assert.equal(h.find("ql-answer").textContent, "B. 4");
+  assert.match(h.find("ql-status").textContent, /đã giải/);
+});
+
+test("Wayground verifies the current question before showing a streamed answer, then drops it on failure", async () => {
+  const h = harness({ hostname: "wayground.com" });
+  await h.message("QUIZ_LENS_OPEN");
+  h.fire(h.find("ql-wayground-auto"), "click");
+  await flush();
+  const requestId = h.requests[0].message.requestId;
+  await h.message("QUIZ_LENS_PROGRESS", { requestId, stage: "answer-preview", answer: "B. 4" });
+  assert.equal(h.find("ql-answer").textContent, "B. 4");
+  assert.match(h.find("ql-status").textContent, /tạm thời/);
+  h.requests[0].resolve({ ok: false, error: "Thử lại sau" });
+  await flush();
+  assert.equal(h.find("ql-answer").hidden, true);
+  assert.match(h.find("ql-status").textContent, /Thử lại sau/);
+});
 
 test("registered Chrome shortcuts are not consumed or run as unprivileged page actions",async()=>{
   const h=harness();

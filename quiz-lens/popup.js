@@ -5,7 +5,11 @@
   const quickProvider = document.getElementById("quick-provider");
   const quickModel = document.getElementById("quick-model");
   const enabled = document.getElementById("enabled");
+  const fastMode = document.getElementById("fast-mode");
   const focusGuard = document.getElementById("focus-guard");
+  const highlightAnswers = document.getElementById("highlight-answers");
+  const discreetMode = document.getElementById("discreet-mode");
+  const autoClick = document.getElementById("auto-click");
   const opacity = document.getElementById("opacity");
   const opacityValue = document.getElementById("opacity-value");
   const connectionState = document.getElementById("connection-state");
@@ -13,12 +17,21 @@
   const checkButton = document.getElementById("check-connection");
   const reloadModelsButton = document.getElementById("reload-models");
   const openButton = document.getElementById("open-panel");
+  const openHistoryButton = document.getElementById("open-history");
   const captureButton = document.getElementById("start-capture");
   const optionsButton = document.getElementById("open-options");
   const closeOptionsButton = document.getElementById("close-options");
   const popupView = document.getElementById("popup-view");
   const optionsView = document.getElementById("options-view");
   const optionsFrame = document.getElementById("options-frame");
+  const historyView = document.getElementById("history-view");
+  const closeHistoryButton = document.getElementById("close-history");
+  const historySearch = document.getElementById("history-search");
+  const historyExportMd = document.getElementById("history-export-md");
+  const historyExportJson = document.getElementById("history-export-json");
+  const historyClear = document.getElementById("history-clear");
+  const historyStatus = document.getElementById("history-status");
+  const historyList = document.getElementById("history-list");
   const status = document.getElementById("status");
   let ready = false;
   let busy = false;
@@ -122,7 +135,11 @@
     settings.activeProvider = settings.activeProvider || settings.provider || "gemini-web";
     quickProvider.value = settings.activeProvider;
     enabled.checked = settings.enabled === true;
+    fastMode.checked = settings.fastMode !== false;
     focusGuard.checked = settings.focusGuard === true;
+    highlightAnswers.checked = settings.highlightAnswers !== false;
+    discreetMode.checked = settings.discreetMode === true;
+    autoClick.checked = settings.autoClick === true;
     opacity.value = String(settings.opacity ?? 90);
     renderQuickModel();
     renderShortcuts(response.shortcuts);
@@ -157,7 +174,11 @@
       settings = previous;
       quickProvider.value = previous.activeProvider || previous.provider || "gemini-web";
       enabled.checked = previous.enabled;
+      fastMode.checked = previous.fastMode !== false;
       focusGuard.checked = previous.focusGuard;
+      highlightAnswers.checked = previous.highlightAnswers !== false;
+      discreetMode.checked = previous.discreetMode === true;
+      autoClick.checked = previous.autoClick === true;
       opacity.value = String(previous.opacity);
       updateOpacity();
       renderQuickModel();
@@ -182,7 +203,11 @@
 
   document.getElementById("quick-settings").addEventListener("submit", (event) => event.preventDefault());
   enabled.addEventListener("change", () => saveSettings({ enabled: enabled.checked }));
+  fastMode.addEventListener("change", () => saveSettings({ fastMode: fastMode.checked }));
   focusGuard.addEventListener("change", () => saveSettings({ focusGuard: focusGuard.checked }));
+  highlightAnswers.addEventListener("change", () => saveSettings({ highlightAnswers: highlightAnswers.checked }));
+  discreetMode.addEventListener("change", () => saveSettings({ discreetMode: discreetMode.checked }));
+  autoClick.addEventListener("change", () => saveSettings({ autoClick: autoClick.checked }));
   opacity.addEventListener("input", updateOpacity);
   opacity.addEventListener("change", () => saveSettings({ opacity: Number(opacity.value) }));
   quickProvider.addEventListener("change", async () => {
@@ -259,6 +284,90 @@
   }
   openButton.addEventListener("click", () => openOnCurrentTab("OPEN_PANEL", "Đang mở bảng nhỏ…", "Không mở được bảng trên trang này. Hãy thử trên một trang bài tập."));
   captureButton.addEventListener("click", () => openOnCurrentTab("START_CAPTURE", "Đang chọn vùng chụp…", "Không chụp được trang này. Hãy tải lại trang rồi thử lại."));
+
+  async function loadPopupHistory() {
+    historyStatus.textContent = "Đang tải lịch sử…";
+    try {
+      const response = await send({ type: "GET_HISTORY", query: historySearch.value || "", limit: 100 }, "Chưa đọc được lịch sử phiên.");
+      const items = Array.isArray(response.items) ? response.items : [];
+      historyStatus.textContent = items.length
+        ? "Hiển thị " + items.length + " / " + (response.total ?? items.length) + " mục."
+        : (historySearch.value ? "Không có kết quả khớp." : "Chưa có câu hỏi nào được giải trong phiên này.");
+      if (historyList.replaceChildren) historyList.replaceChildren();
+      else historyList.innerHTML = "";
+      for (const item of items) {
+        const card = document.createElement("article");
+        if (card.setAttribute) card.setAttribute("class", "history-card");
+        const head = document.createElement("div");
+        if (head.setAttribute) head.setAttribute("class", "history-card-head");
+        head.textContent = (item.questionLabel || (item.questionNumber ? "Câu " + item.questionNumber : "Lượt")) + (item.host ? " · " + item.host : "");
+        const q = document.createElement("p");
+        if (q.setAttribute) q.setAttribute("class", "history-card-q");
+        q.textContent = (item.question || "").slice(0, 160);
+        const a = document.createElement("p");
+        if (a.setAttribute) a.setAttribute("class", "history-card-a");
+        a.textContent = item.answer || "";
+        if (card.appendChild) { card.appendChild(head); card.appendChild(q); card.appendChild(a); }
+        if (historyList.appendChild) historyList.appendChild(card);
+      }
+    } catch (error) {
+      historyStatus.textContent = error.message;
+    }
+  }
+
+  function downloadFile(filename, content, mimeType) {
+    try {
+      if (typeof Blob === "function" && typeof URL?.createObjectURL === "function") {
+        const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click?.();
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1000);
+        return true;
+      }
+    } catch { /* Fallback to clipboard below. */ }
+    if (typeof navigator?.clipboard?.writeText === "function") {
+      navigator.clipboard.writeText(content).catch(() => {});
+      return true;
+    }
+    return false;
+  }
+
+  openHistoryButton.addEventListener("click", () => {
+    popupView.hidden = true;
+    optionsView.hidden = true;
+    historyView.hidden = false;
+    closeHistoryButton.focus();
+    void loadPopupHistory();
+  });
+  closeHistoryButton.addEventListener("click", () => {
+    historyView.hidden = true;
+    popupView.hidden = false;
+    openHistoryButton.focus();
+  });
+  historySearch.addEventListener("input", () => { void loadPopupHistory(); });
+  historyExportMd.addEventListener("click", async () => {
+    try {
+      const res = await send({ type: "EXPORT_HISTORY", format: "markdown", query: historySearch.value || "" }, "Chưa xuất được lịch sử.");
+      downloadFile(res.filename, res.content, res.mimeType);
+      historyStatus.textContent = "Đã xuất " + res.filename + ".";
+    } catch (error) { historyStatus.textContent = error.message; }
+  });
+  historyExportJson.addEventListener("click", async () => {
+    try {
+      const res = await send({ type: "EXPORT_HISTORY", format: "json", query: historySearch.value || "" }, "Chưa xuất được lịch sử.");
+      downloadFile(res.filename, res.content, res.mimeType);
+      historyStatus.textContent = "Đã xuất " + res.filename + ".";
+    } catch (error) { historyStatus.textContent = error.message; }
+  });
+  historyClear.addEventListener("click", async () => {
+    try {
+      await send({ type: "CLEAR_HISTORY" }, "Chưa xóa được lịch sử.");
+      await loadPopupHistory();
+      historyStatus.textContent = "Đã xóa lịch sử phiên.";
+    } catch (error) { historyStatus.textContent = error.message; }
+  });
 
   optionsButton.addEventListener("click", () => {
     optionsFrame.src = "options.html?embedded=1";

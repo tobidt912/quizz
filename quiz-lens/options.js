@@ -13,7 +13,13 @@
   const accountIndex = document.getElementById("account-index");
   const answerMode = document.getElementById("answer-mode");
   const enabled = document.getElementById("enabled");
+  const fastMode = document.getElementById("fast-mode");
   const focusGuard = document.getElementById("focus-guard");
+  const highlightAnswers = document.getElementById("highlight-answers");
+  const discreetMode = document.getElementById("discreet-mode");
+  const autoClick = document.getElementById("auto-click");
+  const autoClickMin = document.getElementById("auto-click-min");
+  const autoClickMax = document.getElementById("auto-click-max");
   const domains = document.getElementById("allowed-domains");
   const domainsError = document.getElementById("domains-error");
   const focusExceptions = document.getElementById("focus-exceptions");
@@ -121,7 +127,13 @@
     accountIndex.value = String(settings.accountIndex ?? 0);
     answerMode.value = settings.answerMode === "answer-only" ? "answer-only" : "short";
     enabled.checked = settings.enabled === true;
+    fastMode.checked = settings.fastMode !== false;
     focusGuard.checked = settings.focusGuard === true;
+    highlightAnswers.checked = settings.highlightAnswers !== false;
+    discreetMode.checked = settings.discreetMode === true;
+    autoClick.checked = settings.autoClick === true;
+    autoClickMin.value = String(settings.autoClickMinMs ?? 800);
+    autoClickMax.value = String(settings.autoClickMaxMs ?? 2200);
     domains.value = Array.isArray(settings.allowedDomains) ? settings.allowedDomains.join("\n") : "";
     focusExceptions.value = Array.isArray(settings.focusExceptions) ? settings.focusExceptions.join("\n") : "";
     domains.removeAttribute("aria-invalid");
@@ -187,14 +199,25 @@
     draftModelIds[activeProvider.value] = modelId.value || "auto";
     for (const provider of Object.keys(providerInfo)) providerConfigs[provider].modelId = draftModelIds[provider] || providerConfigs[provider].modelId || "auto";
     providerConfigs["gemini-web"].accountIndex = account;
+    const minDelay = Number(autoClickMin.value);
+    const maxDelay = Number(autoClickMax.value);
+    if (!Number.isFinite(minDelay) || minDelay < 0 || minDelay > 10000) throw new Error("Độ trễ tối thiểu phải từ 0 đến 10.000 ms.");
+    if (!Number.isFinite(maxDelay) || maxDelay < 0 || maxDelay > 15000) throw new Error("Độ trễ tối đa phải từ 0 đến 15.000 ms.");
+    if (maxDelay < minDelay) throw new Error("Độ trễ tối đa phải lớn hơn hoặc bằng độ trễ tối thiểu.");
     return { settings: {
       enabled: enabled.checked,
+      fastMode: fastMode.checked,
       activeProvider: activeProvider.value,
       fallbackProvider: fallbackProvider.value,
       providerConfigs,
       accountIndex: account,
       answerMode: answerMode.value,
       focusGuard: focusGuard.checked,
+      highlightAnswers: highlightAnswers.checked,
+      discreetMode: discreetMode.checked,
+      autoClick: autoClick.checked,
+      autoClickMinMs: Math.round(minDelay),
+      autoClickMaxMs: Math.round(maxDelay),
       allowedDomains: readDomains(domains, domainsError),
       focusExceptions: readDomains(focusExceptions, focusExceptionsError)
     } };

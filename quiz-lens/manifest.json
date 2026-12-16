@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Quiz Lens",
-  "version": "3.3.4",
-  "description": "Đọc câu hỏi, giải đoạn bôi đen hoặc chụp vùng bằng tài khoản Gemini Web và Claude Web; bảng nổi nhỏ với nhãn số câu.",
+  "version": "3.4.0",
+  "description": "Đọc câu hỏi đa nền tảng, highlight trực tiếp không sửa DOM, chế độ kín, tự chọn tùy chọn, lịch sử phiên & xuất đáp án bằng Gemini Web và Claude Web.",
   "minimum_chrome_version": "119",
   "permissions": ["activeTab", "storage", "scripting", "declarativeNetRequest", "webNavigation", "webRequest"],
   "host_permissions": ["https://gemini.google.com/*", "https://content-push.googleapis.com/*", "https://claude.ai/*"],
